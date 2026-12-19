@@ -196,7 +196,24 @@ def get_random_edit():
 
     return flask.redirect(flask.url_for('index'))
 
-redirect_re = re.compile(r'#REDIRECT *\[\[(.*)\]\]')
+redirect_re = re.compile(r'\A\ufeff?\s*#redirect[ \t]*:?[ \t]*\[\[([^\]\r\n]+)\]\]',
+                         re.IGNORECASE)
+MAX_REDIRECTS = 10
+
+
+def redirect_target(text):
+    match = redirect_re.match(text)
+    if not match:
+        return None
+    # The section and display label are not part of the destination page title.
+    target = match.group(1).split('|', 1)[0].split('#', 1)[0].strip()
+    return target.lstrip(':').strip()
+
+
+def redirect_key(title):
+    # Normalize space/underscore aliases and MediaWiki's first-letter case.
+    title = ' '.join(title.replace('_', ' ').split())
+    return title[:1].upper() + title[1:]
 
 def get_random_proposed_edits():
     for page_name in list_cache_contents():
@@ -216,13 +233,29 @@ def get_random_proposed_edits():
             continue
 
 def get_proposed_edits(page_name, force, follow_redirects=True, only_doi=False):
-    # Get the page
-    text = main.get_page_over_api(page_name)
+    # Inspect redirects before reading or generating cached citation edits.
+    seen = set()
+    for redirects in range(MAX_REDIRECTS + 1):
+        key = redirect_key(page_name)
+        if key in seen:
+            raise InvalidUsage('Circular Wikipedia redirect')
+        seen.add(key)
 
-    # See if it's a redirect
-    redir = redirect_re.match(text)
-    if redir:
-        return get_proposed_edits(redir.group(1), force, False, only_doi)
+        text = main.get_page_over_api(page_name)
+        target = redirect_target(text)
+        if target is None:
+            break
+        if not follow_redirects:
+            return {
+                'proposed_edits': [],
+                'page_name': page_name,
+                'utcnow': str(datetime.datetime.utcnow()),
+            }
+        if not target:
+            raise InvalidUsage('Wikipedia redirect has no destination page')
+        if redirects == MAX_REDIRECTS:
+            raise InvalidUsage('Too many Wikipedia redirects')
+        page_name = target
 
     # See if we already have it cached
     cache_fname = "cache/"+to_cache_name(page_name)
@@ -377,7 +410,8 @@ def reject_edit():
             suggestion['classification'] = 'rejected'
         if suggestion['classification'] == 'rejected':
             num_rejections += 1
-    cache_fname = "cache/"+to_cache_name(page_name)
+    # The context may belong to a redirect destination, not the input title.
+    cache_fname = "cache/"+to_cache_name(context['page_name'])
     with open(cache_fname, 'w') as f:
         json.dump(context, f)
     if num_rejections == len(suggestions):
