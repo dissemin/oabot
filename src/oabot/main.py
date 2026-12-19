@@ -175,6 +175,8 @@ class TemplateEdit(object):
             return
 
         # We found an OA link!
+        # Preserve any independent changes proposed before choosing a link.
+        prior_change = self.proposed_change
         self.proposed_link = link
         # If the parameter is not present yet, add it
         self.classification = 'link_added'
@@ -203,7 +205,9 @@ class TemplateEdit(object):
                     return
                 if argmap.name == 'url':
                     # We may want to change the URL. Propose it after cleanup.
-                    for param in ['url-access', 'url-status', 'archive-url', 'archive-date', 'archiveurl', 'archivedate', 'accessdate']:
+                    for param in ['url-access', 'url-status', 'archive-url',
+                                  'archive-date', 'archiveurl', 'archivedate',
+                                  'access-date', 'accessdate', 'dead-url', 'deadurl']:
                         # Override existing URL archival parameters only if present.
                         if self.template.has(param):
                             self.proposed_change += f"{param}=|"
@@ -220,19 +224,19 @@ class TemplateEdit(object):
             break
 
         # If we are going to add an URL, check it's not probably redundant
-        if self.proposed_change.startswith('url'):
+        if argument_found and argmap.name == 'url':
             hdl = get_value(self.template, 'hdl')
-            old_url = get_value(self.template, 'url')
+            old_url = argmap.get(self.template)
             if old_url:
-                old_url = old_url.strip()
-                self.keep_existing_url(old_url)
-                # Nothing left to check. The new link seems good to use.
+                if self.keep_existing_url(old_url):
+                    # Keep the old URL and its metadata; retain unrelated edits.
+                    self.proposed_change = prior_change
+                    return
                 self.classification = 'link_replaced'
-            if hdl and hdl in self.proposed_change:
-                # Don't actually add the URL but mark the hdl as seemingly OA
-                # and hope that the templates will later linkify it
+            if hdl and hdl in link:
+                # Don't add a redundant URL or clear its existing metadata.
                 self.classification = "already_open"
-                self.proposed_change = "hdl-access=free"
+                self.proposed_change = prior_change + "hdl-access=free|"
 
 
     def update_template(self, change):
@@ -244,7 +248,19 @@ class TemplateEdit(object):
             raise ValueError('invalid change')
         param = bits[0].lower().strip()
         value = bits[1].strip()
-        
+
+        # An empty proposal explicitly removes a parameter; do not leave empty
+        # archive/access fields or create a missing empty parameter.
+        if not value:
+            if self.template.has(param):
+                self.template.remove(param)
+            return
+
+        # URL is a legacy alias recognized by the URL argument mapping.
+        # Normalize it to url when replacing the link.
+        if param == 'url' and self.template.has('URL'):
+            self.template.remove('URL')
+
         # Escape various characters in Wikicode
         value = value.replace(' ', '%20')
         value = value.replace('|', '{{!}}')
@@ -258,7 +274,8 @@ class TemplateEdit(object):
             return
 
         # Avoid proposing e.g. a direct PDF URL from the same domain we already link
-        if urlparse(url).hostname in self.proposed_change:
+        hostname = urlparse(url).hostname
+        if hostname and hostname in self.proposed_change:
             self.proposed_change = ""
             self.classification = "already_open"
             return True
