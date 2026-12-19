@@ -75,3 +75,38 @@ class RandomEditTests(unittest.TestCase):
             with patch.object(self.module.flask, 'render_template', return_value='empty') as render:
                 self.assertEqual(self.module.get_random_edit(), 'empty')
             render.assert_called_once_with('index.html', username='Example', success='empty-cache')
+
+    def test_only_checked_current_citations_are_edited(self):
+        text = '{{cite journal|title=Example}}'
+        template = self.module.mwparserfromhell.parse(text).filter_templates()[0]
+        key = self.module.main.TemplateEdit(template, 'Page').orig_hash
+        form = {'stale': 'pmc=111', 'stale-addlink': 'checked', key: 'pmc=222'}
+        self.assertEqual(self.module.make_new_wikicode(text, form, 'Page'), (text, False))
+        form[key + '-addlink'] = 'checked'
+        result, changed = self.module.make_new_wikicode(text, form, 'Page')
+        self.assertTrue(changed)
+        updated = self.module.mwparserfromhell.parse(result).filter_templates()[0]
+        self.assertEqual(str(updated.get('pmc').value).strip(), '222')
+        self.assertEqual(str(updated.get('title').value).strip(), 'Example')
+
+    def test_rejections_progress_from_partial_to_complete(self):
+        context = {'page_name': 'Café/Sub page', 'proposed_edits': [
+            {'orig_hash': key, 'classification': 'link_added'} for key in ('a', 'b')]}
+        path = Path('cache', 'Café#Sub_page.json')
+        with patch.object(self.module, 'get_proposed_edits', return_value=context):
+            for key, status in [('a', 'PartiallyRejected'), ('b', 'NoMoreSuggestions')]:
+                data = {'name': 'Café/Sub page', key: 'pmc=123', key + '-addlink': 'checked'}
+                with self.module.app.test_request_context('/', method='POST', data=data):
+                    self.assertEqual(self.module.reject_edit(), status)
+                saved = json.loads(path.read_text(encoding='utf-8'))
+                self.assertEqual([e['classification'] for e in saved['proposed_edits']],
+                                 ['rejected', 'link_added' if key == 'a' else 'rejected'])
+
+    def test_no_selection_leaves_cache_untouched(self):
+        context = {'page_name': 'Page', 'proposed_edits': [
+            {'orig_hash': 'a', 'classification': 'link_added'}]}
+        with patch.object(self.module, 'get_proposed_edits', return_value=context), \
+             self.module.app.test_request_context('/', method='POST',
+                                                  data={'name': 'Page', 'a': 'pmc=123'}):
+            self.assertEqual(self.module.reject_edit(), 'NothingChanged')
+        self.assertFalse(Path('cache/Page.json').exists())
