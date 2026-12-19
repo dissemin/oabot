@@ -362,11 +362,12 @@ def get_oa_link(paper, doi=None, only_unpaywall=True):
                     # Redirects to main page: fake status code, should be not found
                     continue
                 if not is_blacklisted(url):
-                    try:
-                        return url, "open"
-                    except NameError:
-                        # Probably we had no DOI to check Unpaywall for
-                        return url, None
+                    # Gold/hybrid status describes the publisher DOI, not
+                    # the selected repository link. Preserve it so callers
+                    # can mark the DOI free in addition to adding the link.
+                    if oa_status in ('gold', 'hybrid'):
+                        return url, oa_status
+                    return url, "open"
             except requests.exceptions.RequestException:
                 continue
 
