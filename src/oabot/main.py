@@ -306,15 +306,16 @@ def get_oa_link(paper, doi=None, only_unpaywall=True):
             email = '{}@{}.in'.format('contact', 'dissem')
             try:
                 req = requests.get('https://api.unpaywall.org/v2/:{}'.format(doi), params={'email':email}, timeout=10)
-                resp = req.json()
+                payload = req.json()
+                if not isinstance(payload, dict):
+                    raise ValueError('Unpaywall response is not an object')
+                resp = payload
                 sleep(0.15)
             except ValueError:
-                sleep(10)
                 attempts += 1
                 if attempts >= 3:
-                    break
-                else:
-                    continue
+                    return None, "unknown"
+                sleep(10)
 
         # Default to Unpaywall's OA status
         if resp:
@@ -325,14 +326,14 @@ def get_oa_link(paper, doi=None, only_unpaywall=True):
 
         # If we have Unpaywall data, use it and prefer identifiers.
         boa = resp.get('best_oa_location', None)
-        if boa and boa['host_type'] == 'publisher':
+        if boa and boa.get('host_type') == 'publisher':
             # If we're coming from the DOI rather add doi-access=free
             # Avoid getting publisher URLs from Unpaywall or elsewhere
-            if len(resp.get('oa_locations', [])) <= 1:
+            if len(resp.get('oa_locations') or []) <= 1:
                 return False, oa_status
 
         for oa_location in resp.get('oa_locations') or []:
-            landing_page = oa_location.get('url_for_landing_page', '')
+            landing_page = oa_location.get('url_for_landing_page') or ''
         # In case there's a handle, prefer the landing page URL over the PDF link
         # as the hdl URL will be converted to the hdl parameter.
             if 'hdl.handle.net' in landing_page:
