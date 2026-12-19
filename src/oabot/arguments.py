@@ -124,7 +124,7 @@ arxiv_argument = ArgumentMapping(
 
 pmc_argument = ArgumentMapping(
         'pmc',
-        r'https?://www[.]ncbi[.]nlm[.]nih[.]gov/pmc/articles/(?:PMC)?([^/]*)/?',
+        r'(?i:https?://(?:(?:www\.)?ncbi\.nlm\.nih\.gov/pmc|pmc\.ncbi\.nlm\.nih\.gov)/articles/(?:PMC)?)([0-9]+)(?=[/?#]|$)',
         alternate_names=['PMC'],
         always_free=True)
 eupmc_argument = ArgumentMapping(

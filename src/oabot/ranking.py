@@ -9,6 +9,7 @@ rg_re = re.compile('(https?://www[.]researchgate[.]net/)(.*)(publication/[0-9]*)
 domain_priority = {
         'ncbi.nlm.nih.gov': 50,        # PubMed or PubMed Central: official version too, preferred for links.
         'www.ncbi.nlm.nih.gov': 50,
+        'pmc.ncbi.nlm.nih.gov': 50,
         'doi.org': 40,                 # Links to the publisher's version in most of the cases
         'dx.doi.org': 40,              # Links to the publisher's version in most of the cases
         'arxiv.org' : 30,              # Curated repository
