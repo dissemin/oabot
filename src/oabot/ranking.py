@@ -52,7 +52,7 @@ domain_blacklist = [
     'erudit.org',
     'euppublishing.com',
     'fasebj.com',
-    'futuremedicFine.com',
+    'futuremedicine.com',
     'healio.com',
     'healthaffairs.org',
     'informs.org',
