@@ -1,3 +1,3 @@
 
-from .arguments import *
-from .templateedit import *
+from .test_arguments import *
+from .test_templateedit import *
