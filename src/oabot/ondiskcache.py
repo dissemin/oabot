@@ -1,25 +1,26 @@
 # -*- encoding: utf-8 -*-
 
 import datetime
+import os
 import pickle
-from os.path import isfile
+import tempfile
 
 class OnDiskCache(object):
     def __init__(self, path):
         self.path = path
         self.store = {}
+        self._dirty = set()
         self.ttl = datetime.timedelta(days=365)
         if path:
             self.load()
 
     def load(self):
-        if isfile(self.path):
+        try:
             with open(self.path, 'rb') as f:
                 self.store = pickle.load(f)
-        else:
+        except FileNotFoundError:
             self.store = {}
-            with open(self.path, 'wb') as f:
-                pickle.dump(self.store, f)
+        self._dirty.clear()
 
     def fresh(self, date):
         return date+self.ttl > datetime.date.today()
@@ -32,15 +33,41 @@ class OnDiskCache(object):
 
     def save(self, reload_before=True):
         if reload_before:
-            new_store = {}
-            with open(self.path, 'rb') as f:
-                new_store = pickle.load(f)
-            self.store.update(new_store)
-        
-        self.prune()
+            try:
+                with open(self.path, 'rb') as f:
+                    new_store = pickle.load(f)
+            except FileNotFoundError:
+                new_store = self.store.copy()
+            # Only locally changed keys should replace values from disk.
+            new_store.update({k: self.store[k]
+                              for k in self._dirty if k in self.store})
+        else:
+            new_store = self.store.copy()
 
-        with open(self.path, 'wb') as f:
-            pickle.dump(self.store, f)
+        new_store = {k: entry for k, entry in new_store.items()
+                     if self.fresh(entry[0])}
+
+        # Write beside the destination so replacement is atomic.
+        directory = os.path.dirname(os.path.abspath(self.path))
+        temp_path = None
+        try:
+            with tempfile.NamedTemporaryFile(mode='wb', dir=directory,
+                                             delete=False) as f:
+                temp_path = f.name
+                pickle.dump(new_store, f)
+                f.flush()
+                os.fsync(f.fileno())
+            os.replace(temp_path, self.path)
+            temp_path = None
+        finally:
+            if temp_path is not None:
+                try:
+                    os.unlink(temp_path)
+                except FileNotFoundError:
+                    pass
+
+        self.store = new_store
+        self._dirty.clear()
 
     def __contains__(self, url):
         return url in self.store and self.fresh(self.store[url][0])
@@ -51,6 +78,7 @@ class OnDiskCache(object):
         
     def set(self, url, val):
         self.store[url] = (datetime.date.today(), val)
+        self._dirty.add(url)
 
     def print_contents(self):
         for k in self.store:
