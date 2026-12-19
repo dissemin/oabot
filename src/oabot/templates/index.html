@@ -24,6 +24,10 @@
     <div class="success">
         Edit successfully performed
     </div>
+    {% elif success == 'empty-cache' %}
+    <div class="success">
+        No citation suggestions are available right now. Please try again later.
+    </div>
     {% elif success == 'nothing' %}
     <div class="success">
         Oops! No edit was made. Someone may have fixed that link already.  We're working on this.  Please try another!
