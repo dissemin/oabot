@@ -14,7 +14,7 @@ import re
 from datetime import datetime
 from copy import deepcopy
 import os
-from .arguments import template_arg_mappings, get_value
+from .arguments import template_arg_mappings, get_value, pmc_argument
 from .ranking import sort_links, is_blacklisted, is_no_subscription
 from .settings import *
 from .ondiskcache import OnDiskCache
@@ -344,7 +344,11 @@ def get_oa_link(paper, doi=None, only_unpaywall=True):
                 candidate_urls.append(landing_page.replace("/summary", "/download"))
         # T354472: Reduce chances of incorrect title matches on PMC
         # FIXME: Unpaywall removed the evidence field in 2025
-            if (landing_page.startswith("https://europepmc.org") or landing_page.startswith("https://www.ncbi.nlm.nih.gov/pmc/")) and oa_location.get("evidence") == "oa repository (via OAI-PMH title and first author match)" and int(resp.get("year", 2000)) < 2000:
+            if ((landing_page.startswith("https://europepmc.org")
+                    or pmc_argument.extract(landing_page)
+                    or pmc_argument.extract(oa_location.get('url') or ''))
+                    and oa_location.get("evidence") == "oa repository (via OAI-PMH title and first author match)"
+                    and int(resp.get("year", 2000)) < 2000):
                 continue
 
             if oa_location.get('url') and oa_location.get('host_type') != 'publisher':
