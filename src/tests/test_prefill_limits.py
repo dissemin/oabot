@@ -55,3 +55,21 @@ class PrefillTests(unittest.TestCase):
     def test_negative_limit_rejected(self):
         with self.assertRaises(ValueError):
             self.module.prefill_cache(-1)
+
+    def test_worker_continues_after_failed_lookup_without_real_delays(self):
+        module = self.module
+        module.get_proposed_edits.side_effect = [TimeoutError, {}]
+        with patch.object(module, 'sleep') as sleep:
+            module.worker('Timed out')
+            module.worker('Next')
+        self.assertEqual([call.kwargs['page_name']
+                          for call in module.get_proposed_edits.call_args_list],
+                         ['Timed out', 'Next'])
+        self.assertTrue(sleep.called)
+
+    def test_cli_negative_limit_exits_before_starting_pool(self):
+        with patch.object(self.module, 'prefill_cache') as prefill:
+            with self.assertRaises(SystemExit) as error:
+                self.module.main(['-1'])
+            self.assertEqual(error.exception.code, 2)
+            prefill.assert_not_called()
