@@ -130,6 +130,11 @@ def edit_wiki_page(page_name, content, access_token, summary=None, bot=False):
     r = requests.post('https://en.wikipedia.org/w/api.php', data=data,
             auth=auth)
     r.raise_for_status()
+    result = r.json()
+    if (not isinstance(result, dict) or 'error' in result
+            or not isinstance(result.get('edit'), dict)
+            or result['edit'].get('result') != 'Success'):
+        raise ValueError('MediaWiki did not confirm the edit')
 
 
 @app.route('/process')
@@ -305,15 +310,18 @@ def perform_edit():
     # Perform each edit
     new_text, change_made = make_new_wikicode(text, data, page_name)
 
-    # Remove the cache
+    # Save the page before discarding cached suggestions. A failed API
+    # request leaves the cache available for a retry.
+    if change_made:
+        access_token = flask.session.get('access_token', None)
+        edit_wiki_page(page_name, new_text, access_token, summary)
+
+    # Invalidate the cache on a successful save or when no change remains.
     cache_fname = "cache/"+to_cache_name(page_name)
     if os.path.isfile(cache_fname):
         os.remove(cache_fname)
 
-    # Save the page
     if change_made:
-        access_token = flask.session.get('access_token', None)
-        edit_wiki_page(page_name, new_text, access_token, summary)
         UserStats.increment_user(
             'en',
             flask.session.get('username', None),
