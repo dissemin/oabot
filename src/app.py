@@ -32,7 +32,7 @@ import codecs
 import re
 import datetime
 import jinja2
-from random import randint, random
+from random import randint, shuffle
 from requests_oauthlib import OAuth1
 import mwparserfromhell
 from difflib import HtmlDiff
@@ -194,26 +194,42 @@ def get_random_edit():
         return flask.redirect(
             flask.url_for('review_one_edit', name=page_name, edit=orig_hash))
 
-    return flask.redirect(flask.url_for('index'))
+    # Redirecting to index would send logged-in users straight back here.
+    return flask.render_template("index.html", username=flask.session.get('username'),
+                                 success='empty-cache')
 
 redirect_re = re.compile(r'#REDIRECT *\[\[(.*)\]\]')
 
 def get_random_proposed_edits():
-    for page_name in list_cache_contents():
-        # Randomly skip or pick the current one, about 1 % chance.
-        if random() > 0.01:
-            continue
+    try:
+        page_names = list(list_cache_contents())
+    except FileNotFoundError:
+        return None, []
 
+    # Shuffle candidate names, then stop at the first eligible page.
+    shuffle(page_names)
+    for page_name in page_names:
         cache_fname = "cache/"+to_cache_name(page_name)
-        with open(cache_fname, 'r') as f:
-            page_json = json.load(f)
-
-        proposed_edits = page_json.get('proposed_edits', [])
-        proposed_edits = [template_edit for template_edit in proposed_edits if (template_edit['classification'] != 'rejected')]
-        if proposed_edits and len(proposed_edits) > 0:
-            return page_name, proposed_edits
-        else:
+        try:
+            with open(cache_fname, 'r') as f:
+                page_json = json.load(f)
+        except FileNotFoundError:
+            # A concurrent editor may have removed the cache entry.
             continue
+        except (ValueError, OSError):
+            app.logger.warning('Unable to read cached page %s', page_name, exc_info=True)
+            continue
+
+        proposed_edits = page_json.get('proposed_edits', []) if isinstance(page_json, dict) else []
+        if not isinstance(proposed_edits, list):
+            continue
+        proposed_edits = [edit for edit in proposed_edits
+                          if isinstance(edit, dict) and edit.get('orig_hash')
+                          and edit.get('classification') != 'rejected']
+        if proposed_edits:
+            return page_name, proposed_edits
+
+    return None, []
 
 def get_proposed_edits(page_name, force, follow_redirects=True, only_doi=False):
     # Get the page
