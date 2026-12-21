@@ -39,10 +39,13 @@ ORDER BY nb_edits;"""
 
 def get_stats_from_replica():
     replica = get_engine_replica()
-    with e.connect() as conn:
-        s = text(replica_stats_query_sql).columns("nb_edits", "user_name")
-        rs = conn.execute()
-        dct = {row.user_name.decode("utf8"): row.nb_edits for row in rs}
+    with replica.connect() as conn:
+        rows = conn.execute(text(replica_stats_query_sql))
+        dct = {
+            (row.user_name.decode("utf-8") if isinstance(row.user_name, (bytes, bytearray))
+             else row.user_name): row.nb_edits
+            for row in rows
+        }
 
     return dct
 
