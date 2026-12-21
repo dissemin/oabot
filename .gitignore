@@ -10,6 +10,8 @@ throttle.ctrl
 apicache/
 # Cache
 src/cache/*.json
+backlog-summary.json
+.backlog-summary-*.tmp
 src/oabot/templates/change_*.html
 # Secret
 config.yaml

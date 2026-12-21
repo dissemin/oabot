@@ -39,3 +39,40 @@ spec:
             - name: HOME
               value: /data/project/oabot
           restartPolicy: Never
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: oabotbacklog
+  labels:
+    name: oabot.oabotbacklog
+    toolforge: tool
+spec:
+  schedule: "*/15 * * * *"
+  concurrencyPolicy: Forbid
+  jobTemplate:
+    spec:
+      template:
+        metadata:
+          labels:
+            toolforge: tool
+        spec:
+          containers:
+          - name: oabotbacklog
+            workingDir: /data/project/oabot/www/python/src/
+            image: docker-registry.tools.wmflabs.org/toolforge-python39-sssd-base:latest
+            resources:
+              requests:
+                memory: "64Mi"
+                cpu: "100m"
+              limits:
+                memory: "256Mi"
+                cpu: "500m"
+            command:
+            - /data/project/oabot/www/python/venv/bin/python
+            - -m
+            - oabot.backlog
+            env:
+            - name: HOME
+              value: /data/project/oabot
+          restartPolicy: Never
