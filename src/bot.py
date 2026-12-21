@@ -54,12 +54,17 @@ def run_bot_on_page(proposed_edits, template_param, access_token=None, site=None
     return False
 
 def perform_bot_edit(page_name, summary, proposed_changes, access_token=None, site=None):
-     # Get the page
+    if not proposed_changes:
+        return False
+
+    # Get the page
     new_text = main.get_page_over_api(page_name)
 
-    # Perform each edit
+    # Perform each edit, preserving earlier successes.
+    change_made = False
     for template_hash in proposed_changes:
-        new_text, change_made = make_new_wikicode_for_bot(new_text, template_hash, proposed_changes[template_hash], page_name)
+        new_text, changed = make_new_wikicode_for_bot(new_text, template_hash, proposed_changes[template_hash], page_name)
+        change_made = change_made or changed
 
     # Save the page
     if change_made:
