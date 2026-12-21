@@ -1,0 +1,8 @@
+[run]
+branch = True
+source = src
+omit = src/tests/*
+
+[report]
+show_missing = True
+precision = 1
