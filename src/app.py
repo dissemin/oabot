@@ -39,6 +39,7 @@ from difflib import HtmlDiff
 
 from oabot import main
 from oabot import wikirender
+from oabot.backlog import read_summary
 from oabot.userstats import UserStats
 
 app = flask.Flask(__name__,
@@ -50,6 +51,7 @@ app.config.update(
     yaml.safe_load(open(os.path.join(__dir__, 'oabot', 'config', 'config.yaml'))))
 
 app.jinja_env.filters['wikirender'] = wikirender.wikirender
+app.jinja_env.globals['read_backlog_summary'] = read_summary
 
 class InvalidUsage(Exception):
     status_code = 400

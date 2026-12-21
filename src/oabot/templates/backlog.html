@@ -1,0 +1,12 @@
+{% set backlog = read_backlog_summary() %}
+{% if backlog is not none %}
+<p class="center">
+    Cached backlog: {{ backlog.suggestions }} pending citation suggestion{% if backlog.suggestions != 1 %}s{% endif %}
+    across {{ backlog.pages }} page{% if backlog.pages != 1 %}s{% endif %} (as of {{ backlog.updated_at }}).
+    {% if backlog.skipped_files %}
+    Estimate incomplete: {{ backlog.skipped_files }} cache files could not be fully read.
+    {% endif %}
+</p>
+{% else %}
+<p class="center">Cached backlog estimate unavailable.</p>
+{% endif %}
